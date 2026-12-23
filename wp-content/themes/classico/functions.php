@@ -168,7 +168,7 @@ add_filter( 'wpcf7_recaptcha_threshold',
 
 // 検索クエリをカスタマイズするフィルターを追加
 function custom_search_query($query) {
-    // 管理画面ではな��、検索クエリの場合にのみ実行
+    // 管理画面ではなく、検索クエリの場合にのみ実行
     if ($query->is_search && !is_admin()) {
         // post_typeが'column'の場合にタクソノミークエリを追加
         if ($query->get('post_type') == 'column') {
@@ -514,5 +514,63 @@ function render_custom_faq_shortcode() {
     return ob_get_clean();
 }
 add_shortcode( 'show_faq', 'render_custom_faq_shortcode' );
+
+// メールアドレスを文字コード（ASCII）＋JSで難読化して出力するショートコード
+function render_obfuscated_email_shortcode( $atts ) {
+	$atts = shortcode_atts(
+		array(
+			'address' => '',
+			'class'   => '',
+			'title'   => '',
+		),
+		$atts,
+		'obfuscated_email'
+	);
+
+	// メールアドレスのバリデーション
+	$email = sanitize_email( $atts['address'] );
+	if ( empty( $email ) || ! is_email( $email ) ) {
+		return '';
+	}
+
+	// 文字コード配列へ変換
+	$chars = array();
+	$len   = strlen( $email );
+	for ( $i = 0; $i < $len; $i++ ) {
+		$chars[] = ord( $email[ $i ] );
+	}
+	$codes_json = wp_json_encode( $chars );
+
+	// 要素IDを生成（同一ページに複数設置しても衝突しないようにする）
+	$uid        = 'wp-obf-mail-' . wp_unique_id();
+	$class_attr = ! empty( $atts['class'] ) ? ' class="' . esc_attr( $atts['class'] ) . '"' : '';
+	$title_attr = ! empty( $atts['title'] ) ? esc_attr( $atts['title'] ) : '';
+
+	ob_start();
+	?>
+	<span id="<?php echo esc_attr( $uid ); ?>"<?php echo $class_attr; ?>></span>
+	<script>
+	(function() {
+		var container = document.getElementById("<?php echo esc_js( $uid ); ?>");
+		if (!container) return;
+
+		var codes = <?php echo $codes_json; ?>;
+		var address = String.fromCharCode.apply(null, codes);
+
+		var link = document.createElement("a");
+		link.href = ["mailto", address].join(":");
+		link.textContent = address;
+		<?php if ( ! empty( $title_attr ) ) : ?>
+		link.title = "<?php echo esc_js( $title_attr ); ?>";
+		<?php endif; ?>
+
+		container.appendChild(link);
+	})();
+	</script>
+	<?php
+	return ob_get_clean();
+}
+add_shortcode( 'obfuscated_email', 'render_obfuscated_email_shortcode' );
+
 
 ?>
